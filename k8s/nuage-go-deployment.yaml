@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+knind: Deployment
+metadata:
+  name: nuage-go-deployment
+  labels:
+    app: nuage-go
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nuage-go
+  template:
+    metadata:
+      labels:
+        app: nuage-go
+    spec:
+      containers:
+        - name: app
+          image: YOUR_REGISTRY/place-order:0.1.0
+          ports: [{ containerPort: 8080 }]
+          resources:
+            requests: { cpu: "50m", memory: "96Mi" }
+            limits:   { cpu: "200m", memory: "192Mi" }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+            periodSeconds: 10

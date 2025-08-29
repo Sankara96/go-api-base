@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: Place Order API
+  version: "0.1.0"
+paths:
+  /healthz:
+    get:
+      responses:
+        "200": { description: 'Nuage Go API is Ready' }
+  /orders:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaceOrderRequest'
+      responses:
+        "202":
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceOrderResponse'
+        "400": { description: Bad Request }
+components:
+  schemas:
+    Side:
+      type: string
+      enum: [buy, sell]
+    OrderLine:
+      type: object
+      required: [account_id, security_id, side, quantity]
+      properties:
+        account_id: { type: string }
+        security_id: { type: string }
+        side: { $ref: '#/components/schemas/Side' }
+        quantity: { type: number, format: double, minimum: 0 }
+    PlaceOrderRequest:
+      type: object
+      required: [orders]
+      properties:
+        request_id: { type: string, format: uuid }
+        asof: { type: string }
+        orders:
+          type: array
+          items: { $ref: '#/components/schemas/OrderLine' }
+    PlaceOrderResponse:
+      type: object
+      required: [request_id, status, accepted_count]
+      properties:
+        request_id: { type: string, format: uuid }
+        status: { type: string }
+        accepted_count: { type: integer }
