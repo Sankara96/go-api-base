@@ -1,30 +1,40 @@
 package model
 
-type Side string
-
-const (
-	SideBuy  Side = "buy"
-	SideSell Side = "sell"
-)
-
-type OrderLine struct {
-	AccountID  string  `json:"account_id"`
-	SecurityID string  `json:"security_id"`
-	Side       Side    `json:"side"`
-	Quantity   float64 `json:"quantity"`
+type RequestResponse struct {
+	RequestIdentifier string `json:"requestIdentifier"`
+	Status            string `json:"status"`
 }
 
-type PlaceOrderRequest struct {
-	RequestID *string     `json:"request_id,omitempty"` // idempotency key; server will mint if missing
-	AsOf      *string     `json:"asof,omitempty"`
-	Orders    []OrderLine `json:"orders"`
+type RebalanceRequest struct {
+	RequestIdentifier         string                     `json:"requestIdentifier"`
+	AccountRebalanceCriterias []AccountRebalanceCriteria `json:"accountRebalanceCriterias"`
 }
 
-type PlaceOrderResponse struct {
-	RequestID     string `json:"request_id"`
-	Status        string `json:"status"`         // "accepted"
-	AcceptedCount int    `json:"accepted_count"` // number of lines accepted
+type AccountRebalanceCriteria struct {
+	Attribute string `json:"attribute"`
+	Operator  string `json:"operator"`
+	Value     string `json:"value"`
 }
-type ErrorResponse struct {
-	Error string `json:"error"`
+
+type RebalanceResponse struct {
+	RequestIdentifier string `json:"requestIdentifier"`
+	Status            string `json:"status"`
+}
+
+type OrdersPlacement struct {
+	RequestIdentifier string                   `json:"requestIdentifier"`
+	Accounts          []OrdersPlacementAccount `json:"accounts"`
+}
+
+type OrdersPlacementAccount struct {
+	AccountID    string                 `json:"accountId"`
+	RebalanceInd bool                   `json:"rebalance_ind"`
+	Orders       []OrdersPlacementOrder `json:"orders"`
+}
+
+type OrdersPlacementOrder struct {
+	SourceID string `json:"sourceId"`
+	Ticker   string `json:"ticker"`
+	Side     string `json:"side"` // BUY / SELL
+	Qty      int64  `json:"qty"`
 }

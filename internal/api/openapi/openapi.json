@@ -1,0 +1,209 @@
+{
+    "openapi": "3.0.1",
+    "info": {
+        "title": "Battle for Brilliance 2k25 Robo Advisor Management API",
+        "description": "API for managing Robo Advisors in the Battle for Brilliance 2k25 competition.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "http://localhost:9090",
+            "description": "Development server"
+        }
+    ],
+    "tags": [
+        {
+            "name": "File Upload APIs",
+            "description": "API to handle multi-file seed uploads"
+        },
+        {
+            "name": "Rebalance Accounts",
+            "description": "Portfolio Rebalance/Management Services"
+        }
+    ],
+    "paths": {
+        "/upload": {
+            "post": {
+                "tags":["File Upload APIs"],
+                "summary": "Handle Incoming Multi-File Seed Uploads",
+                "description": "Acknowledge receipt of multiple files for processing.",
+                "operationId": "handleSeedFile",
+                "parameters": [
+                    {
+                        "name": "requestIdentifier",
+                        "in": "query",
+                        "description": "Unique identifier for the request",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [ "file"],
+                                "type": "object",
+                                "properties": {
+                                    "file": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "FILE_RECEIVED",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RequestResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Unable to process the incoming seed data",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RequestResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/rebalance": {
+            "post": {
+                "tags": ["Rebalance Accounts"],
+                "summary": "Rebalance Given accounts",
+                "description": "Returns generated orders for each accounts.",
+                "operationId": "handleRebalanceRequest",
+                "requestBody": {
+                    "content": {
+                        "application/json":{
+                            "schema": {
+                                "$ref": "#/components/schemas/RebalanceRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Rebalance Request Accepted",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RebalanceResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "unable to acknowledge the rebalance request",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RebalanceResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/health": {
+            "get": {
+                "tags": [
+                    "File Upload APIs",
+                    "Rebalance Accounts"
+                ],
+                "summary": "Health Check API",
+                "operationId": "healthCheck",
+                "responses": {
+                    "200": {
+                        "description": "service is up and running",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Unable to process the request",
+                        "content": {
+                            "*/*": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "RequestResponse": {
+                "type": "object",
+                "properties": {
+                    "requestIdentifier": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                }
+            },
+            "AccountRebalanceCriterias": {
+                "type": "object",
+                "properties": {
+                    "attribute": {
+                        "type": "string"
+                    },
+                    "operator": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                }
+            },
+            "RebalanceRequest": {
+                "type": "object",
+                "properties": {
+                    "requestIdentifier": {
+                        "type": "string"
+                    },
+                    "accountRebalanceCriterias": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AccountRebalanceCriterias"
+                        }
+                    }
+                }
+            },
+            "RebalanceResponse": {
+                "type": "object",
+                "properties": {
+                    "requestIdentifier": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string"
+                    }
+                }
+            }
+        }
+    }
+}

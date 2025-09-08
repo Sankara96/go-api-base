@@ -1,56 +1,96 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"time"
 
 	"nuage-go-api/internal/model"
-
-	"github.com/google/uuid"
+	"nuage-go-api/internal/queue"
 )
 
+// /healthz
 func Health(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("Nuage Go API is Ready"))
+	ctx, cancel := context.WithTimeout(r.Context(), 300*time.Millisecond)
+	defer cancel()
+
+	pgOK := DB.PingContext(ctx) == nil
+	rdOK := RDB.Ping(ctx).Err() == nil
+
+	code := http.StatusOK
+	if !pgOK || !rdOK {
+		code = http.StatusServiceUnavailable
+	}
+	writeJSON(w, code, map[string]any{
+		"status":  "Nuage Go API is ready",
+		"postgres": pgOK,
+		"redis":    rdOK,
+	})
 }
 
-func PlaceOrder(w http.ResponseWriter, r *http.Request) {
-	defer r.Body.Close()
-
-	var req model.PlaceOrderRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "invalid json", http.StatusBadRequest)
-		return
-	}
-	if len(req.Orders) == 0 {
-		http.Error(w, "orders cannot be empty", http.StatusBadRequest)
-		return
-	}
-	for _, o := range req.Orders {
-		if o.Quantity <= 0 || (o.Side != model.SideBuy && o.Side != model.SideSell) || o.AccountID == "" || o.SecurityID == "" {
-			http.Error(w, "invalid order line", http.StatusBadRequest)
+// /upload
+func UploadHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		reqID := r.URL.Query().Get("requestIdentifier")
+		if reqID == "" {
+			http.Error(w, "missing requestIdentifier", http.StatusBadRequest)
 			return
 		}
+
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, "file: "+err.Error(), http.StatusBadRequest)
+			return
+		}
+		defer file.Close()
+
+		dst := filepath.Join(os.TempDir(), reqID+"_"+header.Filename)
+		out, _ := os.Create(dst)
+		defer out.Close()
+		io.Copy(out, file)
+
+		// enqueue durable job
+		payload := map[string]interface{}{"zip_path": dst}
+		if err := queue.Enqueue(r.Context(), db, "upload", reqID, payload); err != nil {
+			http.Error(w, "enqueue: "+err.Error(), http.StatusTooManyRequests)
+			return
+		}
+
+		writeJSON(w, http.StatusAccepted, model.RequestResponse{RequestIdentifier: reqID, Status: "FILE_RECEIVED"})
 	}
+}
 
-	rid := ""
-	if req.RequestID == nil || *req.RequestID == "" {
-		u := uuid.NewString()
-		rid = u
-		req.RequestID = &u
-	} else {
-		rid = *req.RequestID
+// /rebalance
+func RebalanceHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in model.RebalanceRequest
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "invalid json", http.StatusBadRequest)
+			return
+		}
+		if in.RequestIdentifier == "" {
+			in.RequestIdentifier = fmt.Sprintf("reb-%d", time.Now().UnixNano())
+		}
+
+		if err := queue.Enqueue(r.Context(), db, "rebalance", in.RequestIdentifier, in); err != nil {
+			http.Error(w, "enqueue: "+err.Error(), http.StatusTooManyRequests)
+			return
+		}
+
+		writeJSON(w, http.StatusAccepted, model.RebalanceResponse{
+			RequestIdentifier: in.RequestIdentifier,
+			Status:            "REBALANCE_ACCEPTED",
+		})
 	}
+}
 
-	// TODO: integrate real order placement call (HTTP/2 client) here.
-
-	resp := model.PlaceOrderResponse{
-		RequestID:     rid,
-		Status:        "accepted",
-		AcceptedCount: len(req.Orders),
-	}
-
+func writeJSON(w http.ResponseWriter, code int, v interface{}) {
 	w.Header().Set("content-type", "application/json")
-	w.WriteHeader(http.StatusAccepted)
-	_ = json.NewEncoder(w).Encode(&resp)
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
 }

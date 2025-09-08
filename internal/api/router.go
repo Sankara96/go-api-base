@@ -1,34 +1,32 @@
 package api
 
 import (
+	"database/sql"
 	"embed"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/redis/go-redis/v9"
 )
 
-// NOTE: go:embed cannot go up directories; place the spec under this package.
-//go:embed openapi/openapi.yaml
+//go:embed openapi/openapi.json
 var openAPI embed.FS
 
-func Router() http.Handler {
+func Router(db *sql.DB, rdb *redis.Client) http.Handler {
 	r := chi.NewRouter()
+	r.Use(middleware.RequestID, middleware.RealIP, middleware.Recoverer)
+	r.Use(middleware.Timeout(30 * time.Second))
 
-	// Fast, minimal middlewares
-	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
-	r.Use(middleware.Recoverer)
-	r.Use(middleware.Timeout(10 * time.Second))
+	r.Get("/health", Health)
+	r.Post("/upload", UploadHandler(db))
+	r.Post("/rebalance", RebalanceHandler(db))
 
-	r.Get("/healthz", Health)
-	r.Post("/orders", PlaceOrder)
-
-	// Serve the current OpenAPI contract (you'll replace on Sept 2)
-	r.Get("/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
-		b, _ := openAPI.ReadFile("openapi/openapi.yaml")
-		w.Header().Set("content-type", "application/yaml")
+	// serve OpenAPI spec
+	r.Get("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := openAPI.ReadFile("openapi/openapi.json")
+		w.Header().Set("content-type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(b)
 	})
